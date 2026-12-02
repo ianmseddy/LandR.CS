@@ -40,59 +40,15 @@ calculateClimateEffect <- function(cohortData, pixelGroupMap, cceArgs,
   } else {
     stop("no method of obtaining climate data for LandR.CS")
   }
-  # Get the variables which require anomalies
-  # Note if anomaly variables become available directly, they should be 'unnamed'
-  # to skip the steps that manually calculate them
-  anomalyVariables <- setdiff(names(climateVariables), "")
-  if (length(anomalyVariables)) {
-    anomalyVariables <- setdiff(names(climateVariables), "")
-    varsWithAnomalies <- climateVariables[anomalyVariables]
-    normalNames <- paste0(varsWithAnomalies, "_normal")
-    climateNormal <- cceArgs$historicalClimateRasters[normalNames] |>
-      rast()
-    anomalyRasters <- terra::subset(climateRasters, varsWithAnomalies)
-    names(climateNormal) <- names(anomalyRasters)
-    #TODO: think of ways this might get screwed up - prevent them 
-    anomalyOut <- lapply(varsWithAnomalies, 
-                         function(anomaly, normals = climateNormal, current = anomalyRasters) {
-                           anomalyRas <- current[[anomaly]] - normals[[anomaly]]
-                         }) |>
-      rast()
-    names(anomalyOut) <- anomalyVariables
-    allClimateRas <- c(climateRasters, anomalyOut)
-  } else { 
-    allClimateRas <- climateRasters 
-  }
-  
-  climateCovariates <- as.data.table(allClimateRas, cells = TRUE)
-  pixelGroupDT <- data.table(pixelIndex = 1:ncell(pixelGroupMap), pixelGroup = as.vector(pixelGroupMap))
-  climateCovariates <- climateCovariates[pixelGroupDT, on = c("cell" = "pixelIndex")]
-  #calculate the mean climate variable for each pixelGroup, as some groups overlap multiple pixels
-  climateCovariates <- climateCovariates[!is.na(pixelGroup), lapply(.SD, mean), 
-                                         .SDcols = names(allClimateRas), .(pixelGroup)]
-  
-  historicalClimate <- as.data.table(climateNormal, cells = TRUE)
-  historicalClimate <- historicalClimate[pixelGroupDT, on = c("cell" = "pixelIndex")]
-  historicalClimate <- historicalClimate[!is.na(pixelGroup), lapply(.SD, mean), 
-                                         .SDcol = climateVariables, .(pixelGroup)]
-  #assume that anomalies are 0 (ie they are the normal)
-  if (length(anomalyVariables)){
-    set(historicalClimate, NULL, anomalyVariables, 0)
-  }
-  #TODO: 
-  #dataprep should use a function to at least confirm colnames and units correct
-  # standBiomass + biomass in g/m2, logAge = logged standAge (ie identical by cohort in PG),
-  #subset cd for necessary columns
-  cohortData <- cohortData[age >= gmcsMinAge, .(speciesCode, B, mortality, age, pixelGroup)]
-  
-  #calculate biomass-weighted age, then log it
-  cohortData[, standBiomass := sum(B), .(pixelGroup)]
-  cohortData[, weightedAge := sum(B * age)/standBiomass, .(pixelGroup)]
-  cohortData[, logAge := log(weightedAge)]
-  
+
+  climateCovariates <- climateCovariates(climateRasters, cceArgs$historicalClimateRasters,
+                                         climateVariables, pixelGroupMap)
+  historicalClimate <- normalCovariates(cceArgs$historicalClimateRasters, climateVariables, pixelGroupMap)
+  cohortData <- cohortCovariates(cohortData, gmcsMinAge)
+
   #collapse cohorts by species
   cd <- cohortData[, .(biomass = sum(B)), .(pixelGroup, speciesCode, logAge, standBiomass)]
-  
+
   #Make predictions
   predictedGrowth <- lapply(list(climateCovariates, historicalClimate), 
                             getModelPred, cohortData = cd, 
@@ -177,6 +133,99 @@ calculateClimateEffect <- function(cohortData, pixelGroupMap, cceArgs,
   return(cohortData = cohortData)
 }
 
+#' Climate covariates by pixelGroup
+#'
+#' One climate (e.g. one year) as the models' covariates: the climate variables and, for each named
+#' variable in `climateVariables`, its anomaly from the climate normal (the name is the anomaly's).
+#' Values are averaged over the pixels of each pixelGroup.
+#'
+#' @param climateRasters `SpatRaster` with one layer per variable in `climateVariables`, named as the
+#'   variables (e.g. `MAT`).
+#' @param normals list of the climate normals, `<variable>_normal` (e.g. canClimateData's
+#'   `historicalClimateRasters`); needed if any variable has an anomaly.
+#' @param climateVariables character vector of the variables; a named element also gets an anomaly,
+#'   named by its name, e.g. `c(a_MAT = "MAT", "CMI")`.
+#' @param pixelGroupMap `SpatRaster` of pixelGroups, on the grid of `climateRasters`.
+#' @return a `data.table` with `pixelGroup` and one column per variable and anomaly.
+#' @export
+#' @rdname climateCovariates
+climateCovariates <- function(climateRasters, normals, climateVariables, pixelGroupMap) {
+  climateRasters <- terra::subset(climateRasters, unname(climateVariables))
+  anomalyVariables <- setdiff(names(climateVariables), "")
+  if (length(anomalyVariables)) {
+    varsWithAnomalies <- climateVariables[anomalyVariables]
+    climateNormal <- .normalRasters(normals, varsWithAnomalies)
+    anomalyOut <- lapply(varsWithAnomalies, function(v) climateRasters[[v]] - climateNormal[[v]]) |>
+      rast()
+    names(anomalyOut) <- anomalyVariables
+    allClimateRas <- c(climateRasters, anomalyOut)
+  } else {
+    allClimateRas <- climateRasters
+  }
+  .meanByPixelGroup(allClimateRas, pixelGroupMap)
+}
+
+#' Climate covariates of the climate normal, by pixelGroup
+#'
+#' The normal itself as the models' covariates: the normals of the climate variables, with every
+#' anomaly 0. This is the reference that climate effects are measured against.
+#'
+#' @inheritParams climateCovariates
+#' @return a `data.table` with `pixelGroup` and one column per variable and anomaly.
+#' @export
+#' @rdname climateCovariates
+normalCovariates <- function(normals, climateVariables, pixelGroupMap) {
+  out <- .meanByPixelGroup(.normalRasters(normals, climateVariables), pixelGroupMap)
+  anomalyVariables <- setdiff(names(climateVariables), "")
+  #assume that anomalies are 0 (ie they are the normal)
+  if (length(anomalyVariables)) {
+    set(out, NULL, anomalyVariables, 0)
+  }
+  out
+}
+
+#' Cohort covariates of the growth and mortality models
+#'
+#' Keeps the cohorts at least `gmcsMinAge` old and adds the stand-level covariates: `standBiomass`
+#' (sum of `B` in the pixelGroup) and `logAge` (log of the biomass-weighted age of the pixelGroup).
+#'
+#' @param cohortData the LandR cohortData object.
+#' @param gmcsMinAge minimum age of the cohorts to keep.
+#' @return a `data.table` with `speciesCode`, `B`, `mortality`, `age`, `pixelGroup`, `standBiomass`,
+#'   `weightedAge` and `logAge` (a copy; `cohortData` is not modified).
+#' @export
+#' @rdname climateCovariates
+cohortCovariates <- function(cohortData, gmcsMinAge) {
+  #TODO:
+  #dataprep should use a function to at least confirm colnames and units correct
+  # standBiomass + biomass in g/m2, logAge = logged standAge (ie identical by cohort in PG),
+  #subset cd for necessary columns
+  cohortData <- cohortData[age >= gmcsMinAge, .(speciesCode, B, mortality, age, pixelGroup)]
+  #calculate biomass-weighted age, then log it
+  cohortData[, standBiomass := sum(B), .(pixelGroup)]
+  cohortData[, weightedAge := sum(B * age) / standBiomass, .(pixelGroup)]
+  cohortData[, logAge := log(weightedAge)]
+  cohortData[]
+}
+
+## the normals of `vars`, as one SpatRaster with layers named as `vars`
+.normalRasters <- function(normals, vars) {
+  normalNames <- paste0(vars, "_normal")
+  missing <- setdiff(normalNames, names(normals))
+  if (length(missing)) stop("climate normals missing: ", paste(missing, collapse = ", "))
+  out <- rast(normals[normalNames])
+  names(out) <- unname(vars)
+  out
+}
+
+## mean of each layer over the pixels of each pixelGroup (some pixelGroups span many pixels)
+.meanByPixelGroup <- function(rasters, pixelGroupMap) {
+  vals <- as.data.table(rasters, cells = TRUE)
+  pixelGroupDT <- data.table(pixelIndex = 1:ncell(pixelGroupMap), pixelGroup = as.vector(pixelGroupMap))
+  vals <- vals[pixelGroupDT, on = c("cell" = "pixelIndex")]
+  vals[!is.na(pixelGroup), lapply(.SD, mean), .SDcols = names(rasters), .(pixelGroup)]
+}
+
 #' getModelPred
 #'
 #' Join cohortData with either the growth or mortality xgboost models
@@ -192,8 +241,12 @@ calculateClimateEffect <- function(cohortData, pixelGroupMap, cceArgs,
 #' @importFrom LandR asInteger
 #' @importFrom terra ncell
 #' @importFrom data.table as.data.table copy melt.data.table rbindlist setnames
+#' @param gmcsModel a fitted model: a list of folds, each with `mod` (the model) and `valData`
+#'   (whose column names are the predictors). Predictions are the mean over the folds.
+#' @return a `data.table` with `speciesCode`, `pixelGroup` and `growth` (back-transformed from log) or
+#'   `mortality`.
 #' @importFrom stats model.matrix
-#' @keywords internal
+#' @export
 #' @rdname getModelPred
 getModelPred <- function(cohortData, climateCovariates, gmcsModel, stat = "growth") {
   

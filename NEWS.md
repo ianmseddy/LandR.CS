@@ -1,3 +1,11 @@
+version 2.1.0.9001
+
+- the covariates are built by new exported functions, which `calculateClimateEffect()` now calls (its results are
+  unchanged; a test compares it with the previous version): `climateCovariates()` (one climate's variables and
+  anomalies, by pixelGroup), `normalCovariates()` (the climate normal, anomalies 0) and `cohortCovariates()` (the
+  cohort and stand covariates). `getModelPred()` is now exported. Together they let other code (e.g. the
+  gmcsClimateResponse module) predict for many climates without repeating these steps;
+
 version 2.1.0.9000
 
 - added a `testthat` suite covering `calculateClimateEffect()` and `getModelPred()`

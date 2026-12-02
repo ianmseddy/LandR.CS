@@ -11,8 +11,15 @@ getModelPred(cohortData, climateCovariates, gmcsModel, stat = "growth")
 
 \item{climateCovariates}{data.table of mean climate covariates by pixelGroup}
 
+\item{gmcsModel}{a fitted model: a list of folds, each with \code{mod} (the model) and \code{valData}
+(whose column names are the predictors). Predictions are the mean over the folds.}
+
 \item{stat}{character vector of either "growth" or "mortality"
 this is used to name the pred column and exponentiate predicted growth if applicable}
+}
+\value{
+a \code{data.table} with \code{speciesCode}, \code{pixelGroup} and \code{growth} (back-transformed from log) or
+\code{mortality}.
 }
 \description{
 Join cohortData with either the growth or mortality xgboost models
@@ -20,4 +27,3 @@ This is a utility function to avoid repetition as 2 predictions are needed
 for each model (under the current climate, and historical) to achieve the 
 climate modifier
 }
-\keyword{internal}
