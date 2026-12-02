@@ -1,3 +1,9 @@
+version 2.1.0.9002
+
+- new `makeClimateVariables()`, which builds canClimateData's `climateVariables` (replacing project-level copies, and
+  PR #11's `makeClimateVariablesForGMCS()`). Its arguments are checked, and `storeAs` replaces renaming entries by
+  hand to drive a simulation with observed annual climate (a hindcast);
+
 version 2.1.0.9001
 
 - the covariates are built by new exported functions, which `calculateClimateEffect()` now calls (its results are
