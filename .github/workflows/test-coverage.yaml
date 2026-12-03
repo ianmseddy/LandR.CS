@@ -16,6 +16,9 @@ jobs:
   test-coverage:
     if: "!contains(github.event.commits[0].message, '[skip-ci]')"
     uses: PredictiveEcology/actions/.github/workflows/test-coverage.yaml@v0.5
+    ## Codecov requires a token to upload for protected branches (e.g. development)
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
       extra-packages: |
         PredictiveEcology/LandR@development
