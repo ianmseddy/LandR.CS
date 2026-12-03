@@ -1,3 +1,9 @@
+version 2.1.0.9003
+
+- fixed: `cohortCovariates()` required a `mortality` column, which Biomass_core adds in its init, so it failed on
+  initial cohorts (e.g. Biomass_borealDataPrep's, as used by gmcsClimateResponse). `mortality` is now kept only if
+  present (it is not a covariate); `calculateClimateEffect()` is unchanged;
+
 version 2.1.0.9002
 
 - new `makeClimateVariables()`, which builds canClimateData's `climateVariables` (replacing project-level copies, and

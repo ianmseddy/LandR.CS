@@ -189,10 +189,12 @@ normalCovariates <- function(normals, climateVariables, pixelGroupMap) {
 #' Keeps the cohorts at least `gmcsMinAge` old and adds the stand-level covariates: `standBiomass`
 #' (sum of `B` in the pixelGroup) and `logAge` (log of the biomass-weighted age of the pixelGroup).
 #'
-#' @param cohortData the LandR cohortData object.
+#' @param cohortData the LandR cohortData object. Needs `speciesCode`, `B`, `age` and `pixelGroup`; a `mortality`
+#'   column (added by Biomass_core) is kept if present, so initial cohorts (e.g. from Biomass_borealDataPrep)
+#'   can be used too.
 #' @param gmcsMinAge minimum age of the cohorts to keep.
-#' @return a `data.table` with `speciesCode`, `B`, `mortality`, `age`, `pixelGroup`, `standBiomass`,
-#'   `weightedAge` and `logAge` (a copy; `cohortData` is not modified).
+#' @return a `data.table` with `speciesCode`, `B`, `mortality` (if in `cohortData`), `age`, `pixelGroup`,
+#'   `standBiomass`, `weightedAge` and `logAge` (a copy; `cohortData` is not modified).
 #' @export
 #' @rdname climateCovariates
 cohortCovariates <- function(cohortData, gmcsMinAge) {
@@ -200,7 +202,10 @@ cohortCovariates <- function(cohortData, gmcsMinAge) {
   #dataprep should use a function to at least confirm colnames and units correct
   # standBiomass + biomass in g/m2, logAge = logged standAge (ie identical by cohort in PG),
   #subset cd for necessary columns
-  cohortData <- cohortData[age >= gmcsMinAge, .(speciesCode, B, mortality, age, pixelGroup)]
+  cols <- intersect(c("speciesCode", "B", "mortality", "age", "pixelGroup"), names(cohortData))
+  missing <- setdiff(c("speciesCode", "B", "age", "pixelGroup"), cols)
+  if (length(missing)) stop("cohortData is missing: ", paste(missing, collapse = ", "))
+  cohortData <- cohortData[age >= gmcsMinAge, .SD, .SDcols = cols]
   #calculate biomass-weighted age, then log it
   cohortData[, standBiomass := sum(B), .(pixelGroup)]
   cohortData[, weightedAge := sum(B * age) / standBiomass, .(pixelGroup)]
