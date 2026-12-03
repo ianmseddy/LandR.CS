@@ -64,3 +64,17 @@ test_that("cohortCovariates: minimum age, stand biomass and biomass-weighted log
   pg1 <- out[pixelGroup == 1]
   expect_equal(unique(pg1$logAge), log((100 * 50 + 200 * 80) / 300))
 })
+
+test_that("cohortCovariates works on initial cohorts, which have no mortality column yet", {
+  ## cohortData as Biomass_borealDataPrep makes it: Biomass_core adds `mortality` (and `aNPPAct`) in its init
+  cd <- testCohortData()[, .(pixelGroup, speciesCode, age, B)]
+  out <- cohortCovariates(cd, gmcsMinAge = 30)
+  expect_false("mortality" %in% names(out))
+  ## the covariates are the same as with the column
+  withMort <- cohortCovariates(testCohortData(), gmcsMinAge = 30)
+  expect_equal(out, withMort[, -"mortality"])
+})
+
+test_that("cohortCovariates names missing required columns", {
+  expect_error(cohortCovariates(testCohortData()[, -"B"], gmcsMinAge = 30), "missing: B")
+})

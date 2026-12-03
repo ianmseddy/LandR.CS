@@ -24,7 +24,9 @@ named by its name, e.g. \code{c(a_MAT = "MAT", "CMI")}.}
 
 \item{pixelGroupMap}{\code{SpatRaster} of pixelGroups, on the grid of \code{climateRasters}.}
 
-\item{cohortData}{the LandR cohortData object.}
+\item{cohortData}{the LandR cohortData object. Needs \code{speciesCode}, \code{B}, \code{age} and \code{pixelGroup}; a \code{mortality}
+column (added by Biomass_core) is kept if present, so initial cohorts (e.g. from Biomass_borealDataPrep)
+can be used too.}
 
 \item{gmcsMinAge}{minimum age of the cohorts to keep.}
 }
@@ -33,8 +35,8 @@ a \code{data.table} with \code{pixelGroup} and one column per variable and anoma
 
 a \code{data.table} with \code{pixelGroup} and one column per variable and anomaly.
 
-a \code{data.table} with \code{speciesCode}, \code{B}, \code{mortality}, \code{age}, \code{pixelGroup}, \code{standBiomass},
-\code{weightedAge} and \code{logAge} (a copy; \code{cohortData} is not modified).
+a \code{data.table} with \code{speciesCode}, \code{B}, \code{mortality} (if in \code{cohortData}), \code{age}, \code{pixelGroup},
+\code{standBiomass}, \code{weightedAge} and \code{logAge} (a copy; \code{cohortData} is not modified).
 }
 \description{
 One climate (e.g. one year) as the models' covariates: the climate variables and, for each named
