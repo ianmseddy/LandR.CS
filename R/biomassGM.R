@@ -3,7 +3,10 @@
 
 #' @param cohortData The LandR cohortData object
 #' @param pixelGroupMap the pixelGroupMap needed to match cohorts with raster values
-#' @param cceArgs a list of additional data and arguments used by the climate function
+#' @param cceArgs a list of additional data and arguments used by the climate function. If it has
+#'   `climateWindow` (an integer > 1), the climate is the mean of the `climateWindow` years ending in the climate
+#'   year (`climateYear`, else `time`), taken from `projectedClimateRasters` (see `windowClimate()`), instead of
+#'   `currentClimateRasters`.
 #' @param gmcsGrowthLimits lower and upper limits to the effect of climate on growth
 #' @param gmcsMinAge minimum age for which to predict full effect of growth/mortality -
 #'                   younger ages are weighted toward a null effect with decreasing age
@@ -31,7 +34,14 @@ calculateClimateEffect <- function(cohortData, pixelGroupMap, cceArgs,
   }
   
   climateVariables <- cceArgs$climateVariablesForGMCS
-  if (!is.null(cceArgs$currentClimateRasters)) {
+  climateWindow <- if (is.null(cceArgs$climateWindow)) 1L else as.integer(cceArgs$climateWindow)
+  if (climateWindow > 1L) {
+    ## the models were fitted to climate averaged over each remeasurement interval: average the climate of the
+    ## `climateWindow` years ending in this climate year (other modules still read single-year climate)
+    if (is.null(cceArgs$projectedClimateRasters))
+      stop("climateWindow > 1 needs `projectedClimateRasters` (with the years before the first simulation year)")
+    climateRasters <- windowClimate(cceArgs$projectedClimateRasters, climateVariables, thisYear, climateWindow)
+  } else if (!is.null(cceArgs$currentClimateRasters)) {
     climateRasters <- cceArgs$currentClimateRasters[[climateVariables]]
   } else if (!is.null(cceArgs$projectedClimateRasters)) {
     climateRasters <- cceArgs$projectedClimateRasters

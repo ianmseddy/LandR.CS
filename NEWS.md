@@ -1,3 +1,10 @@
+version 2.1.0.9004
+
+- new `windowClimate()`, and an optional `cceArgs$climateWindow` for `calculateClimateEffect()`: growth and mortality
+  respond to the mean climate of the `climateWindow` years ending in the climate year (a trailing window), as the
+  models are fitted to climate averaged over remeasurement intervals. Other modules still read single-year climate
+  from `currentClimateRasters`. Without `climateWindow` (or with 1), results are unchanged;
+
 version 2.1.0.9003
 
 - fixed: `cohortCovariates()` required a `mortality` column, which Biomass_core adds in its init, so it failed on

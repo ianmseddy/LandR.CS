@@ -19,7 +19,10 @@ calculateClimateEffect(
 
 \item{pixelGroupMap}{the pixelGroupMap needed to match cohorts with raster values}
 
-\item{cceArgs}{a list of datasets used by the climate function}
+\item{cceArgs}{a list of additional data and arguments used by the climate function. If it has
+\code{climateWindow} (an integer > 1), the climate is the mean of the \code{climateWindow} years ending in the climate
+year (\code{climateYear}, else \code{time}), taken from \code{projectedClimateRasters} (see \code{windowClimate()}), instead of
+\code{currentClimateRasters}.}
 
 \item{gmcsGrowthLimits}{lower and upper limits to the effect of climate on growth}
 
